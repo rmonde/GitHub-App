@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GitHub Dashboard</title>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f6f8fa;
+      color: #24292f;
+      min-height: 100vh;
+    }
+
+    /* ── Layout ── */
+    header {
+      background: #24292f;
+      color: #fff;
+      padding: 0 24px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 1px 4px rgba(0,0,0,.3);
+    }
+    header h1 { font-size: 17px; font-weight: 600; flex: 1; }
+    header .last-updated { font-size: 12px; color: #8b949e; }
+
+    main { max-width: 1400px; margin: 0 auto; padding: 24px 16px; }
+
+    /* ── KPI Cards ── */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      background: #fff;
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      padding: 16px 20px;
+      text-align: center;
+    }
+    .kpi-card .kpi-value { font-size: 28px; font-weight: 700; }
+    .kpi-card .kpi-label { font-size: 12px; color: #57606a; margin-top: 4px; }
+    .kpi-card.red   .kpi-value { color: #cf222e; }
+    .kpi-card.yellow .kpi-value { color: #bf8700; }
+    .kpi-card.green .kpi-value { color: #1a7f37; }
+    .kpi-card.blue  .kpi-value { color: #0969da; }
+
+    /* ── Tabs ── */
+    .tabs { display: flex; gap: 0; border-bottom: 2px solid #d0d7de; margin-bottom: 20px; }
+    .tab-btn {
+      padding: 10px 20px;
+      border: none;
+      background: none;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      color: #57606a;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+      transition: color .15s;
+    }
+    .tab-btn.active { color: #24292f; border-bottom-color: #fd8c73; font-weight: 600; }
+    .tab-btn:hover { color: #24292f; }
+
+    /* ── Filter Bar ── */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+    .filter-bar select,
+    .filter-bar input[type="text"] {
+      padding: 7px 12px;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+      color: #24292f;
+      min-width: 160px;
+    }
+    .filter-bar input[type="text"] { flex: 1; max-width: 280px; }
+    .btn-refresh {
+      margin-left: auto;
+      padding: 7px 16px;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      background: #fff;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-refresh:hover { background: #f3f4f6; }
+    .btn-refresh.loading { opacity: .6; pointer-events: none; }
+
+    /* ── Table ── */
+    .table-wrapper {
+      background: #fff;
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      background: #f6f8fa;
+      border-bottom: 1px solid #d0d7de;
+      padding: 10px 14px;
+      text-align: left;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    thead th:hover { background: #eaeef2; }
+    thead th.sort-asc::after  { content: " ↑"; color: #0969da; }
+    thead th.sort-desc::after { content: " ↓"; color: #0969da; }
+
+    tbody tr { border-bottom: 1px solid #f0f0f0; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: #f6f8fa; }
+    td { padding: 10px 14px; vertical-align: middle; }
+
+    /* ── Badges ── */
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: capitalize;
+    }
+    .badge-stale, .badge-abandoned { background: #ffd7d9; color: #cf222e; }
+    .badge-aging,  .badge-idle      { background: #fff8c5; color: #bf8700; }
+    .badge-active                   { background: #dafbe1; color: #1a7f37; }
+    .badge-draft                    { background: #e1e4e8; color: #57606a; }
+    .badge-protected                { background: #ddf4ff; color: #0969da; }
+
+    /* ── Links ── */
+    a { color: #0969da; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* ── Truncate long text ── */
+    .truncate { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ── Empty/loading state ── */
+    .state-msg {
+      text-align: center;
+      padding: 48px;
+      color: #57606a;
+      font-size: 14px;
+    }
+    .spinner {
+      display: inline-block;
+      width: 18px; height: 18px;
+      border: 2px solid #d0d7de;
+      border-top-color: #0969da;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Pagination ── */
+    .pagination {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 16px;
+      border-top: 1px solid #d0d7de;
+      font-size: 13px;
+      color: #57606a;
+    }
+    .pagination button {
+      padding: 4px 10px;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      background: #fff;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .pagination button:disabled { opacity: .4; cursor: default; }
+    .pagination button:not(:disabled):hover { background: #f3f4f6; }
+  </style>
+</head>
+<body>
+
+<header>
+  <svg width="22" height="22" viewBox="0 0 98 96" fill="white" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M48.854 0C21.839 0 0 22 0 49.217c0 21.756 13.993 40.172 33.405 46.69 2.427.49 3.316-1.059 3.316-2.362 0-1.141-.08-5.052-.08-9.127-13.59 2.934-16.42-5.867-16.42-5.867-2.184-5.704-5.42-7.17-5.42-7.17-4.448-3.015.324-3.015.324-3.015 4.934.326 7.523 5.052 7.523 5.052 4.367 7.496 11.404 5.378 14.235 4.074.404-3.178 1.699-5.378 3.074-6.6-10.839-1.141-22.243-5.378-22.243-24.283 0-5.378 1.94-9.778 5.014-13.2-.485-1.222-2.184-6.275.486-13.038 0 0 4.125-1.304 13.426 5.052a46.97 46.97 0 0 1 12.214-1.63c4.125 0 8.33.571 12.213 1.63 9.302-6.356 13.427-5.052 13.427-5.052 2.67 6.763.97 11.816.485 13.038 3.155 3.422 5.015 7.822 5.015 13.2 0 18.905-11.404 23.06-22.324 24.283 1.78 1.548 3.316 4.481 3.316 9.126 0 6.6-.08 11.897-.08 13.526 0 1.304.89 2.853 3.316 2.364 19.412-6.52 33.405-24.935 33.405-46.691C97.707 22 75.788 0 48.854 0z"/></svg>
+  <h1>GitHub Enterprise — Branch &amp; PR Dashboard</h1>
+  <span class="last-updated" id="lastUpdated">Loading…</span>
+</header>
+
+<main>
+  <!-- KPI Row -->
+  <div class="kpi-row" id="kpiRow">
+    <div class="kpi-card blue">  <div class="kpi-value" id="kpiRepos">–</div>  <div class="kpi-label">Repositories</div></div>
+    <div class="kpi-card blue">  <div class="kpi-value" id="kpiBranches">–</div><div class="kpi-label">Total Branches</div></div>
+    <div class="kpi-card red">   <div class="kpi-value" id="kpiStale">–</div>   <div class="kpi-label">Stale Branches</div></div>
+    <div class="kpi-card yellow"><div class="kpi-value" id="kpiAging">–</div>   <div class="kpi-label">Aging Branches</div></div>
+    <div class="kpi-card blue">  <div class="kpi-value" id="kpiPRs">–</div>     <div class="kpi-label">Open PRs</div></div>
+    <div class="kpi-card red">   <div class="kpi-value" id="kpiAbandoned">–</div><div class="kpi-label">Abandoned PRs</div></div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="branches">🌿 Branches</button>
+    <button class="tab-btn" data-tab="prs">🔀 Pull Requests</button>
+  </div>
+
+  <!-- ── BRANCHES TAB ── -->
+  <div id="tab-branches">
+    <div class="filter-bar">
+      <select id="branchRepoFilter"><option value="">All Repos</option></select>
+      <select id="branchHealthFilter">
+        <option value="">All Health</option>
+        <option value="stale">🔴 Stale</option>
+        <option value="aging">🟡 Aging</option>
+        <option value="active">🟢 Active</option>
+      </select>
+      <input type="text" id="branchAuthorFilter" placeholder="Filter by author…" />
+      <input type="text" id="branchSearch" placeholder="Search branch name…" />
+      <button class="btn-refresh" id="refreshBranches">↻ Refresh</button>
+    </div>
+    <div class="table-wrapper">
+      <table id="branchTable">
+        <thead>
+          <tr>
+            <th data-col="repo">Repo</th>
+            <th data-col="name">Branch</th>
+            <th data-col="last_commit_author">Author</th>
+            <th data-col="last_commit_date">Last Commit</th>
+            <th data-col="days_since_commit">Age (days)</th>
+            <th data-col="health">Health</th>
+            <th data-col="last_commit_message">Last Commit Message</th>
+            <th>Link</th>
+          </tr>
+        </thead>
+        <tbody id="branchTbody">
+          <tr><td colspan="8" class="state-msg"><span class="spinner"></span> Loading branches…</td></tr>
+        </tbody>
+      </table>
+      <div class="pagination" id="branchPagination"></div>
+    </div>
+  </div>
+
+  <!-- ── PRs TAB ── -->
+  <div id="tab-prs" style="display:none">
+    <div class="filter-bar">
+      <select id="prRepoFilter"><option value="">All Repos</option></select>
+      <select id="prHealthFilter">
+        <option value="">All Health</option>
+        <option value="abandoned">🔴 Abandoned</option>
+        <option value="idle">🟡 Idle</option>
+        <option value="active">🟢 Active</option>
+      </select>
+      <select id="prDraftFilter">
+        <option value="">Draft &amp; Regular</option>
+        <option value="false">Regular only</option>
+        <option value="true">Draft only</option>
+      </select>
+      <input type="text" id="prAuthorFilter" placeholder="Filter by author…" />
+      <input type="text" id="prSearch" placeholder="Search PR title…" />
+      <button class="btn-refresh" id="refreshPRs">↻ Refresh</button>
+    </div>
+    <div class="table-wrapper">
+      <table id="prTable">
+        <thead>
+          <tr>
+            <th data-col="repo">Repo</th>
+            <th data-col="number">#</th>
+            <th data-col="title">Title</th>
+            <th data-col="author">Author</th>
+            <th data-col="created_at">Created</th>
+            <th data-col="updated_at">Last Activity</th>
+            <th data-col="days_since_update">Idle (days)</th>
+            <th data-col="health">Health</th>
+            <th data-col="base_branch">Base</th>
+            <th>Link</th>
+          </tr>
+        </thead>
+        <tbody id="prTbody">
+          <tr><td colspan="10" class="state-msg"><span class="spinner"></span> Loading pull requests…</td></tr>
+        </tbody>
+      </table>
+      <div class="pagination" id="prPagination"></div>
+    </div>
+  </div>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
